@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Bildirim çubuğu simgesi: logonun tek renkli silueti (Android yalnızca alfa kanalını kullanır) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="70" android:viewportHeight="70">
+    <group android:translateX="-27" android:translateY="-16">
+        <path android:fillColor="#FFFFFFFF" android:pathData="M36,32 L41,27 L41,84 L36,79 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M41,27 L46,32 L46,79 L41,84 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M46,44 L60,24 L56,44 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M56,44 L60,24 L64,44 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M60,24 L76,44 L64,44 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M46,44 L56,44 L60,64 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M56,44 L64,44 L60,64 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M64,44 L76,44 L60,64 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M46,44 L46,64 L60,64 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M80,18 L81.6,24.4 L88,26 L81.6,27.6 L80,34 L78.4,27.6 L72,26 L78.4,24.4 Z" />
+    </group>
+</vector>

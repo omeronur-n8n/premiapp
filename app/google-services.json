@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "602510119686",
+    "project_id": "premiapp-16357",
+    "storage_bucket": "premiapp-16357.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:602510119686:android:07dbc828cf3b25754c8487",
+        "android_client_info": {
+          "package_name": "com.android.premiapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyADgzZpTED15IU1GoKkBn03mLpcxOaSNUs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

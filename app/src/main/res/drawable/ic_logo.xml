@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PremiApp logosu: P harfi şeklinde elmas -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="56dp" android:height="70dp"
+    android:viewportWidth="56" android:viewportHeight="70">
+    <group android:translateX="-34" android:translateY="-16">
+        <path android:fillColor="#FFCFF6FF" android:pathData="M36,32 L41,27 L41,84 L36,79 Z" />
+        <path android:fillColor="#FF5FD3FF" android:pathData="M41,27 L46,32 L46,79 L41,84 Z" />
+        <path android:fillColor="#FFE8FBFF" android:pathData="M46,44 L60,24 L56,44 Z" />
+        <path android:fillColor="#FFBFF2FF" android:pathData="M56,44 L60,24 L64,44 Z" />
+        <path android:fillColor="#FF8FE6FF" android:pathData="M60,24 L76,44 L64,44 Z" />
+        <path android:fillColor="#FF7A5CFF" android:pathData="M46,44 L56,44 L60,64 Z" />
+        <path android:fillColor="#FFA98BFF" android:pathData="M56,44 L64,44 L60,64 Z" />
+        <path android:fillColor="#FF5B3FE0" android:pathData="M64,44 L76,44 L60,64 Z" />
+        <path android:fillColor="#FF3B2A9E" android:pathData="M46,44 L46,64 L60,64 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M80,18 L81.6,24.4 L88,26 L81.6,27.6 L80,34 L78.4,27.6 L72,26 L78.4,24.4 Z" />
+    </group>
+</vector>
