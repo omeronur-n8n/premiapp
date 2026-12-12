@@ -26,7 +26,7 @@ import java.time.ZoneId
 import java.util.concurrent.TimeUnit
 
 /** Hatırlatma türü: deneme bitmeden 2 gün önce, ödemeden 1 gün önce ve ödeme günü. */
-enum class RemindKind(val daysBefore: Long) { TRIAL(2), BEFORE(1), DUE(0) }
+enum class RemindKind(val daysBefore: Long) { UNUSED(3), TRIAL(2), BEFORE(1), DUE(0) }
 
 /**
  * Bildirimler iki katmanlı çalışır:
@@ -96,6 +96,7 @@ object Reminders {
                 for (due in listOf(due1, due2)) {
                     for (kind in RemindKind.values()) {
                         if (kind == RemindKind.TRIAL && !(sub.trial && due == sub.startDate)) continue
+                        if (kind == RemindKind.UNUSED && !isUnused(ctx, sub)) continue
                         val day = due.minusDays(kind.daysBefore)
                         var at = day.atTime(REMIND_AT)
                         if (!at.isAfter(now)) {
@@ -189,11 +190,18 @@ object Reminders {
         val inTry = if (sub.currency != "TRY") Fx.toTry(sub.amount, sub.currency)?.let { " (≈ ${Money.format(it, "TRY")})" } ?: "" else ""
         val firstCharge = sub.trial && !LocalDate.now().isAfter(sub.startDate)
         val title = when (kind) {
+            RemindKind.UNUSED -> "${sub.name}: ${Usage.idleDays(ctx, sub)?.let { Usage.idleText(it).lowercase(TR) } ?: "uzun süredir açılmadı"}"
             RemindKind.TRIAL -> "${sub.name} denemesi 2 gün sonra bitiyor"
             RemindKind.BEFORE -> if (firstCharge) "Yarın ${sub.name} denemesi bitiyor" else "Yarın ${sub.name} ödemesi"
             RemindKind.DUE -> if (firstCharge) "Bugün ${sub.name} denemesi bitiyor" else "Bugün ${sub.name} ödeme günü"
         }
-        val text = if (firstCharge) "İptal etmezsen $amount$inTry çekilecek" else "$amount$inTry · ${sub.scheduleText()}"
+        val share = if (sub.shareCount > 1 && kind == RemindKind.DUE)
+            " · ${sub.shareCount - 1} kişiden ${Money.format(sub.othersOwe, sub.currency)} al" else ""
+        val text = when {
+            kind == RemindKind.UNUSED -> "3 gün sonra $amount$inTry çekilecek. İptal etmek ister misin?"
+            firstCharge -> "İptal etmezsen $amount$inTry çekilecek"
+            else -> "$amount$inTry · ${sub.scheduleText()}$share"
+        }
         val b = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
@@ -204,7 +212,7 @@ object Reminders {
             .setContentIntent(open)
             .setAutoCancel(true)
         // Deneme bitiyorsa bildirimden doğrudan iptal sayfasına git.
-        if (firstCharge) {
+        if (firstCharge || kind == RemindKind.UNUSED) {
             sub.effectiveCancelUrl?.let { url ->
                 val view = PendingIntent.getActivity(
                     ctx, "${sub.id}|cancel".hashCode(),
@@ -223,6 +231,36 @@ object Reminders {
         }
     }
 
+    /** Bağlı uygulama 30+ gündür açılmadıysa (deneme aboneliklerinde uyarı TRIAL ile verilir). */
+    fun isUnused(ctx: Context, sub: Sub): Boolean =
+        !sub.inTrial() && (Usage.idleDays(ctx, sub) ?: 0) >= Session.UNUSED_DAYS
+
+    /** Aylık toplam bütçeyi aşınca bir kez bildirir; bütçenin altına inince yeniden kurulur. */
+    fun checkBudget(ctx: Context, subs: List<Sub>) {
+        val budget = Session.budget(ctx)
+        if (budget <= 0) { Session.setOverBudgetNotified(ctx, false); return }
+        val total = Money.monthlyTotalTry(subs, Fx.rates.value).monthly
+        if (total <= budget) { Session.setOverBudgetNotified(ctx, false); return }
+        if (Session.overBudgetNotified(ctx)) return
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        createChannel(ctx)
+        val open = PendingIntent.getActivity(
+            ctx, 1, Intent(ctx, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Aylık abonelik bütçesi aşıldı")
+            .setContentText("${Money.format(total, "TRY")} / ${Money.format(budget, "TRY")} · fark ${Money.format(total - budget, "TRY")}")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(ctx).notify(777, n) }
+        Session.setOverBudgetNotified(ctx, true)
+    }
+
     /** Hem alarmın hem yedek kontrolün kullandığı ortak mantık: bugün gönderilmesi gerekenleri gönder. */
     fun catchUp(ctx: Context) {
         if (!Session.remindersOn(ctx)) return
@@ -235,6 +273,7 @@ object Reminders {
                 today -> notifyOnce(ctx, sub, due, RemindKind.DUE)
                 today.plusDays(1) -> notifyOnce(ctx, sub, due, RemindKind.BEFORE)
                 today.plusDays(2) -> if (sub.trial && due == sub.startDate) notifyOnce(ctx, sub, due, RemindKind.TRIAL)
+                today.plusDays(3) -> if (isUnused(ctx, sub)) notifyOnce(ctx, sub, due, RemindKind.UNUSED)
             }
         }
     }
@@ -253,7 +292,9 @@ class ReminderReceiver : BroadcastReceiver() {
                 val today = LocalDate.now()
                 // Abonelik düzenlendiyse eski alarm yanlış gün çalabilir: tarih hâlâ tutuyor mu kontrol et.
                 val expectedDay = due.minusDays(kind.daysBefore)
-                if (expectedDay == today && sub.nextPayment(today) == due) {
+                if (expectedDay == today && sub.nextPayment(today) == due &&
+                    (kind != RemindKind.UNUSED || Reminders.isUnused(ctx, sub))
+                ) {
                     Reminders.notifyOnce(ctx, sub, due, kind)
                 }
             }
@@ -267,8 +308,11 @@ class ReminderWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         runCatching { Fx.refresh(ctx) }
+        Usage.invalidate()
         Reminders.catchUp(ctx)
         Reminders.rescheduleAll(ctx)
+        Reminders.checkBudget(ctx, LocalStore.load(ctx))
+        SubsWidget.updateAll(ctx)
         return Result.success()
     }
 }

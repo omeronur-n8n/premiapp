@@ -64,6 +64,8 @@ object Repo {
         _subs.value = sorted(list)
         LocalStore.save(app, list)
         Reminders.rescheduleAll(app)
+        Reminders.checkBudget(app, list)
+        SubsWidget.updateAll(app)
     }
 
     /** Buluttaki listeyi canlı dinle. */

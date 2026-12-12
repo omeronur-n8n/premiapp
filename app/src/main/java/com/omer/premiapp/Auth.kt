@@ -89,6 +89,17 @@ object Session {
     fun remindersOn(ctx: Context) = sp(ctx).getBoolean("reminders", true)
     fun setRemindersOn(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("reminders", v).apply()
 
+    /** Aylık bütçe (TL); 0 = kapalı. */
+    fun budget(ctx: Context): Double = sp(ctx).getFloat("budget", 0f).toDouble()
+    fun setBudget(ctx: Context, v: Double) = sp(ctx).edit().putFloat("budget", v.toFloat()).apply()
+
+    /** Bütçe aşımı bildirimi gönderildi mi (tekrar etmesin diye). */
+    fun overBudgetNotified(ctx: Context) = sp(ctx).getBoolean("over_budget", false)
+    fun setOverBudgetNotified(ctx: Context, v: Boolean) = sp(ctx).edit().putBoolean("over_budget", v).apply()
+
+    /** Kullanılmayan uygulama uyarısı eşiği (gün). */
+    const val UNUSED_DAYS = 30
+
     fun lastReminderDay(ctx: Context) = sp(ctx).getLong("last_reminder_day", -1)
     fun setLastReminderDay(ctx: Context, v: Long) = sp(ctx).edit().putLong("last_reminder_day", v).apply()
 }

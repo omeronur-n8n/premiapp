@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
@@ -17,6 +18,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.omer.premiapp.Fx
 import com.omer.premiapp.RemindKind
 import com.omer.premiapp.Reminders
+import com.omer.premiapp.Session
+import com.omer.premiapp.Usage
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -112,6 +115,8 @@ fun ProfileScreen(
                 }
             }
 
+            BudgetCard(total.monthly)
+
             if (remindersOn) NotificationHealthCard(subs)
 
             if (profile.isGuest) {
@@ -183,6 +188,10 @@ private fun NotificationHealthCard(subs: List<Sub>) {
                 open(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:${ctx.packageName}")))
             }
         }
+        val usageOk = remember(tick) { Usage.granted(ctx) }
+        HealthRow("Kullanım erişimi (kullanılmayanları bul)", usageOk, "İzin ver") {
+            open(Usage.settingsIntent())
+        }
         HealthRow("Pil kısıtlaması yok", batteryOk, "Kaldır") {
             open(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }
@@ -219,5 +228,42 @@ private fun HealthRow(label: String, ok: Boolean, action: String, onFix: () -> U
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             )
         }
+    }
+}
+
+/** Aylık abonelik bütçesi: aşılınca bildirim gelir, ana ekranda ilerleme çubuğu görünür. */
+@Composable
+private fun BudgetCard(currentMonthly: Double) {
+    val ctx = LocalContext.current
+    var text by remember {
+        mutableStateOf(Session.budget(ctx).takeIf { it > 0 }?.let { String.format(com.omer.premiapp.TR, "%.0f", it) } ?: "")
+    }
+    GlassCard(Modifier.fillMaxWidth()) {
+        Text("Aylık bütçe", color = Ink, fontWeight = FontWeight.SemiBold)
+        Text(
+            "Abonelik toplamı bu tutarı aşınca bildirim gelir. Boş bırakırsan kapalı. Şu an: ${Money.format(currentMonthly, "TRY")}",
+            color = InkSoft, fontSize = 12.sp
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = text,
+            onValueChange = { t ->
+                text = t.filter { it.isDigit() }
+                val v = text.toDoubleOrNull() ?: 0.0
+                Session.setBudget(ctx, v)
+                Session.setOverBudgetNotified(ctx, false)
+                Reminders.checkBudget(ctx, com.omer.premiapp.Repo.subs.value)
+                com.omer.premiapp.SubsWidget.updateAll(ctx)
+            },
+            placeholder = { Text("ör. 1500") },
+            suffix = { Text("₺") },
+            singleLine = true,
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+            shape = RoundedCornerShape(16.dp),
+            colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Accent2, unfocusedBorderColor = Color.White.copy(alpha = 0.18f),
+                focusedTextColor = Ink, unfocusedTextColor = Ink, cursorColor = Accent2
+            ),
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        )
     }
 }

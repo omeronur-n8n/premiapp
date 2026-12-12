@@ -32,7 +32,49 @@ data class Sub(
     val cancelUrl: String? = null,
     /** Tutar değişiklikleri (zam/indirim), eskiden yeniye. */
     val priceHistory: List<PriceChange> = emptyList(),
+    /** Kategori (Eğlence, Müzik, Yazılım…); boşsa "Diğer". */
+    val category: String? = null,
+    /** Hangi karttan/hesaptan çekildiği, yalnızca etiket (ör. "Bonus ...1234"). */
+    val paymentMethod: String? = null,
+    /** Aboneliği paylaşan kişi sayısı (sen dahil). Toplamlara yalnızca senin payın girer. */
+    val shareCount: Int = 1,
 ) {
+    /** Senin payın (paylaşılıyorsa bölünmüş tutar). */
+    val myAmount: Double get() = amount / shareCount.coerceAtLeast(1)
+
+    /** Başkalarından alınacak tutar. */
+    val othersOwe: Double get() = amount - myAmount
+
+    val categoryOrOther: String get() = category?.takeIf { it.isNotBlank() } ?: "Diğer"
+
+    /** [d] tarihinde geçerli tutar (fiyat geçmişine göre). */
+    fun amountAt(d: LocalDate): Double {
+        if (priceHistory.isEmpty()) return amount
+        val day = d.toEpochDay()
+        val before = priceHistory.lastOrNull { it.epochDay <= day }
+        return before?.to ?: priceHistory.first().from
+    }
+
+    /** [from]–[to] (dahil) arasındaki ödeme günleri. */
+    fun occurrences(from: LocalDate, to: LocalDate): List<LocalDate> {
+        val out = mutableListOf<LocalDate>()
+        var d = nextPayment(from)
+        var guard = 0
+        while (!d.isAfter(to) && guard++ < 400) {
+            out += d
+            d = nextPayment(d.plusDays(1))
+        }
+        return out
+    }
+
+    /** Kaydedilen başlangıçtan [until]'e kadar ödenen (senin payın, kendi para biriminde) ve ödeme sayısı. */
+    fun paidBetween(from: LocalDate, until: LocalDate = LocalDate.now()): Pair<Double, Int> {
+        val start = maxOf(from, startDate)
+        if (start.isAfter(until)) return 0.0 to 0
+        val days = occurrences(start, until)
+        return days.sumOf { amountAt(it) / shareCount.coerceAtLeast(1) } to days.size
+    }
+
     val startDate: LocalDate get() = LocalDate.ofEpochDay(startEpochDay)
 
     fun nextPayment(today: LocalDate = LocalDate.now()): LocalDate {
@@ -69,12 +111,12 @@ data class Sub(
     fun daysLeft(today: LocalDate = LocalDate.now()): Long =
         ChronoUnit.DAYS.between(today, nextPayment(today))
 
-    /** Aylık karşılığı (haftalık ×52/12, yıllık /12). */
+    /** Senin payının aylık karşılığı (haftalık ×52/12, yıllık /12). */
     val monthlyAmount: Double
         get() = when (cycle) {
-            Cycle.MONTHLY -> amount
-            Cycle.YEARLY -> amount / 12.0
-            Cycle.WEEKLY -> amount * 52.0 / 12.0
+            Cycle.MONTHLY -> myAmount
+            Cycle.YEARLY -> myAmount / 12.0
+            Cycle.WEEKLY -> myAmount * 52.0 / 12.0
         }
 
     fun scheduleText(): String {
@@ -99,6 +141,9 @@ data class Sub(
         "trial" to trial,
         "cancelUrl" to cancelUrl,
         "priceHistory" to priceHistory.map { it.toMap() },
+        "category" to category,
+        "paymentMethod" to paymentMethod,
+        "shareCount" to shareCount,
         "updatedAt" to System.currentTimeMillis(),
     )
 
@@ -121,6 +166,9 @@ data class Sub(
                 trial = (m["trial"] as Boolean?) ?: false,
                 cancelUrl = m["cancelUrl"] as String?,
                 priceHistory = PriceChange.listFrom(m["priceHistory"]),
+                category = m["category"] as String?,
+                paymentMethod = m["paymentMethod"] as String?,
+                shareCount = (m["shareCount"] as Number?)?.toInt()?.coerceAtLeast(1) ?: 1,
             )
         } catch (e: Exception) {
             null
@@ -239,7 +287,7 @@ object Money {
         val since = LocalDate.now().minusDays(days).toEpochDay()
         return subs.sumOf { s ->
             s.priceHistory.filter { it.epochDay >= since && it.currency == s.currency }.sumOf { c ->
-                val perCycle = c.to - c.from
+                val perCycle = (c.to - c.from) / s.shareCount.coerceAtLeast(1)
                 val monthly = when (s.cycle) {
                     Cycle.MONTHLY -> perCycle
                     Cycle.YEARLY -> perCycle / 12.0
@@ -269,4 +317,29 @@ fun daysLeftText(days: Long): String = when {
     days <= 0L -> "Bugün"
     days == 1L -> "Yarın"
     else -> "$days gün"
+}
+
+val CATEGORIES = listOf("Eğlence", "Müzik", "Yazılım", "Bulut", "İş", "Eğitim", "Oyun", "Spor", "Haber", "Diğer")
+
+/** Kategori bazında aylık TL toplamları (büyükten küçüğe). */
+fun byCategoryTry(subs: List<Sub>, rates: Rates?): List<Pair<String, Double>> =
+    subs.groupBy { it.categoryOrOther }
+        .map { (c, l) -> c to l.sumOf { Fx.toTry(it.monthlyAmount, it.currency, rates) ?: 0.0 } }
+        .filter { it.second > 0 }
+        .sortedByDescending { it.second }
+
+/** Son 12 ayın her biri için o ay ödenen toplam (TL, senin payın, fiyat geçmişine göre). */
+fun last12MonthsTry(subs: List<Sub>, rates: Rates?): List<Pair<java.time.YearMonth, Double>> {
+    val now = java.time.YearMonth.now()
+    return (11 downTo 0).map { back ->
+        val ym = now.minusMonths(back.toLong())
+        val from = ym.atDay(1)
+        val to = ym.atEndOfMonth()
+        val total = subs.sumOf { s ->
+            if (s.startDate.isAfter(to)) 0.0
+            else s.occurrences(maxOf(from, s.startDate), to)
+                .sumOf { d -> Fx.toTry(s.amountAt(d) / s.shareCount.coerceAtLeast(1), s.currency, rates) ?: 0.0 }
+        }
+        ym to total
+    }
 }

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_bg" android:orientation="vertical" android:padding="16dp">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal">
+        <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="Aylık toplam" android:textColor="#FFA9ACBD" android:textSize="12sp" />
+        <TextView android:id="@+id/budget" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#FFA9ACBD" android:textSize="12sp" />
+    </LinearLayout>
+    <TextView android:id="@+id/total" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:textColor="#FFF4F5FA" android:textSize="24sp" android:textStyle="bold" android:text="—" />
+    <TextView android:id="@+id/empty" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:paddingTop="6dp" android:text="Henüz abonelik yok" android:textColor="#FFA9ACBD" android:textSize="13sp" android:visibility="gone" />
+        <LinearLayout android:id="@+id/row0" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:paddingTop="6dp" android:visibility="gone">
+            <TextView android:id="@+id/name0" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:textColor="#FFF4F5FA" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/when0" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#FFFFD166" android:textSize="12sp" android:textStyle="bold" android:paddingStart="8dp" android:paddingEnd="8dp" />
+            <TextView android:id="@+id/amount0" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#FFF4F5FA" android:textSize="14sp" android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/row1" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:paddingTop="6dp" android:visibility="gone">
+            <TextView android:id="@+id/name1" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:textColor="#FFF4F5FA" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/when1" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#FFFFD166" android:textSize="12sp" android:textStyle="bold" android:paddingStart="8dp" android:paddingEnd="8dp" />
+            <TextView android:id="@+id/amount1" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#FFF4F5FA" android:textSize="14sp" android:textStyle="bold" />
+        </LinearLayout>
+        <LinearLayout android:id="@+id/row2" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:orientation="horizontal" android:paddingTop="6dp" android:visibility="gone">
+            <TextView android:id="@+id/name2" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+                android:textColor="#FFF4F5FA" android:textSize="14sp" android:maxLines="1" android:ellipsize="end" />
+            <TextView android:id="@+id/when2" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#FFFFD166" android:textSize="12sp" android:textStyle="bold" android:paddingStart="8dp" android:paddingEnd="8dp" />
+            <TextView android:id="@+id/amount2" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                android:textColor="#FFF4F5FA" android:textSize="14sp" android:textStyle="bold" />
+        </LinearLayout>
+</LinearLayout>

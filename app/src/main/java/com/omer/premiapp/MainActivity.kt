@@ -31,6 +31,7 @@ sealed interface Screen {
     data object Home : Screen
     data object Profile : Screen
     data class Edit(val sub: Sub?) : Screen
+    data class Insights(val tab: com.omer.premiapp.ui.InsightTab) : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -113,7 +114,14 @@ private fun App(activity: ComponentActivity) {
             subs = subs,
             onAdd = { screen = Screen.Edit(null) },
             onEdit = { screen = Screen.Edit(it) },
-            onProfile = { error = null; screen = Screen.Profile }
+            onProfile = { error = null; screen = Screen.Profile },
+            onInsights = { screen = Screen.Insights(it) }
+        )
+        is Screen.Insights -> com.omer.premiapp.ui.InsightsScreen(
+            subs = subs,
+            initial = s.tab,
+            onEdit = { screen = Screen.Edit(it) },
+            onBack = { screen = Screen.Home }
         )
         is Screen.Edit -> EditScreen(
             existing = s.sub,

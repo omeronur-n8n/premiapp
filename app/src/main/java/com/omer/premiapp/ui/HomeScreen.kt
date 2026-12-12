@@ -1,5 +1,10 @@
 package com.omer.premiapp.ui
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.omer.premiapp.Session
+import com.omer.premiapp.Usage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -50,8 +55,17 @@ fun HomeScreen(
     onAdd: () -> Unit,
     onEdit: (Sub) -> Unit,
     onProfile: () -> Unit,
+    onInsights: (InsightTab) -> Unit,
 ) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val next = subs.firstOrNull()
+    // Kullanılmayan abonelikler (izin varsa). Ekrana her dönüşte yeniden ölçülür.
+    var tick by remember { mutableIntStateOf(0) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { Usage.invalidate(); tick++ }
+    val idle = remember(subs, tick) {
+        subs.mapNotNull { s -> Usage.idleDays(ctx, s)?.let { s to it } }.toMap()
+    }
+    val unused = idle.filter { (s, d) -> d >= Session.UNUSED_DAYS && !s.inTrial() }.keys.sortedBy { it.nextPayment() }
     val c1 = next?.let { Color(it.color1) } ?: Accent1
     val c2 = next?.let { Color(it.color2) } ?: Accent2
 
@@ -64,6 +78,66 @@ fun HomeScreen(
             ) {
                 item { Header(profile, onProfile) }
                 item { SummaryCard(subs, next) }
+                if (subs.isNotEmpty()) {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            InsightTab.entries.forEach { t ->
+                                Text(
+                                    when (t) {
+                                        InsightTab.CALENDAR -> "📅 Takvim"
+                                        InsightTab.SPENDING -> "📊 Harcama"
+                                        InsightTab.CARDS -> "💳 Kartlar"
+                                    },
+                                    color = Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f).clip(RoundedCornerShape(16.dp))
+                                        .background(Color.White.copy(alpha = 0.10f))
+                                        .clickable { onInsights(t) }.padding(vertical = 11.dp),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                        }
+                    }
+                }
+                if (unused.isNotEmpty()) {
+                    item {
+                        val rates = Fx.rates.value
+                        val waste = unused.sumOf { Fx.toTry(it.monthlyAmount, it.currency, rates) ?: 0.0 }
+                        GlassCard(Modifier.fillMaxWidth(), tint = Color(0xFFFFD166) to Color(0xFFFF8A65)) {
+                            Text("Kullanmadığın abonelikler", color = Ink, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text(
+                                "${Session.UNUSED_DAYS}+ gündür açmadığın ${unused.size} uygulamaya ayda ${Money.format(waste, "TRY")}, yılda ${Money.format(waste * 12, "TRY")} ödüyorsun.",
+                                color = InkSoft, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp)
+                            )
+                            unused.forEach { s ->
+                                Row(
+                                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onEdit(s) }.padding(vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    AppLogo(s.name, s.pkg, s.iconUrl, 30.dp, tint = Color(s.color1))
+                                    Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                                        Text(s.name, color = Ink, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                                        Text(Usage.idleText(idle[s] ?: 0), color = Color(0xFFFFD166), fontSize = 12.sp)
+                                    }
+                                    s.effectiveCancelUrl?.let { url ->
+                                        Text(
+                                            "İptal ↗", color = Bg, fontWeight = FontWeight.Bold, fontSize = 12.sp,
+                                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color(0xFFFFD166))
+                                                .clickable {
+                                                    runCatching {
+                                                        ctx.startActivity(
+                                                            android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(url))
+                                                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                        )
+                                                    }
+                                                }
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if (subs.isEmpty()) {
                     item {
                         GlassCard(Modifier.fillMaxWidth(), onClick = onAdd) {
@@ -76,7 +150,7 @@ fun HomeScreen(
                     }
                 } else {
                     item { SectionTitle("YAKLAŞAN ÖDEMELER") }
-                    items(subs, key = { it.id }) { s -> SubCard(s) { onEdit(s) } }
+                    items(subs, key = { it.id }) { s -> SubCard(s, idle[s]) { onEdit(s) } }
                 }
             }
 
@@ -150,6 +224,25 @@ private fun SummaryCard(subs: List<Sub>, next: Sub?) {
                 )
             }
         }
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val budget = Session.budget(ctx)
+        if (budget > 0) {
+            val ratio = (total.monthly / budget).toFloat()
+            val over = ratio > 1f
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.12f))) {
+                Box(
+                    Modifier.fillMaxWidth(ratio.coerceIn(0.02f, 1f)).height(8.dp).clip(RoundedCornerShape(50))
+                        .background(if (over) Color(0xFFFF8A80) else if (ratio > 0.85f) Color(0xFFFFD166) else Color(0xFF6EE7B7))
+                )
+            }
+            Text(
+                if (over) "Bütçe ${Money.format(budget, "TRY")} · ${Money.format(total.monthly - budget, "TRY")} aşıldı"
+                else "Bütçe ${Money.format(budget, "TRY")} · ${Money.format(budget - total.monthly, "TRY")} kaldı",
+                color = if (over) Color(0xFFFF8A80) else InkSoft, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
         val increase = Money.monthlyIncreaseTry(subs, rates)
         if (increase > 0.5) {
             Text(
@@ -186,7 +279,7 @@ private fun Pill(text: String) {
 }
 
 @Composable
-fun SubCard(s: Sub, onClick: (() -> Unit)? = null) {
+fun SubCard(s: Sub, idleDays: Long? = null, onClick: (() -> Unit)? = null) {
     val c1 = Color(s.color1)
     val c2 = Color(s.color2)
     val days = s.daysLeft()
@@ -198,7 +291,13 @@ fun SubCard(s: Sub, onClick: (() -> Unit)? = null) {
                     s.name, color = Ink, fontSize = 17.sp, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
-                Text(s.scheduleText(), color = InkSoft, fontSize = 13.sp, maxLines = 1)
+                Text(
+                    s.scheduleText() + (if (s.shareCount > 1) " · ${s.shareCount} kişi" else ""),
+                    color = InkSoft, fontSize = 13.sp, maxLines = 1
+                )
+                if (idleDays != null && idleDays >= Session.UNUSED_DAYS && !s.inTrial()) {
+                    Text(Usage.idleText(idleDays), color = Color(0xFFFFD166), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                }
                 val change = s.lastChange
                 if (change != null && change.epochDay >= LocalDate.now().minusDays(180).toEpochDay() && change.percent != 0.0) {
                     val up = change.percent > 0

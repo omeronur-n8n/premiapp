@@ -1,5 +1,11 @@
 package com.omer.premiapp.ui
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.omer.premiapp.CATEGORIES
+import com.omer.premiapp.Repo
+import com.omer.premiapp.Session
+import com.omer.premiapp.Usage
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.background
@@ -91,6 +97,11 @@ fun EditScreen(
     var day by remember { mutableStateOf(existing?.startEpochDay ?: LocalDate.now().toEpochDay()) }
     var trial by remember { mutableStateOf(existing?.trial ?: false) }
     var cancelUrl by remember { mutableStateOf(existing?.cancelUrl ?: "") }
+    var category by remember { mutableStateOf(existing?.category) }
+    var payment by remember { mutableStateOf(existing?.paymentMethod ?: "") }
+    var shareCount by remember { mutableStateOf(existing?.shareCount ?: 1) }
+    val allSubs by Repo.subs.collectAsStateWithLifecycle()
+    val knownPayments = remember(allSubs) { allSubs.mapNotNull { it.paymentMethod?.takeIf { p -> p.isNotBlank() } }.distinct() }
 
     var picked by remember { mutableStateOf(existing != null) }
     var results by remember { mutableStateOf<List<AppHit>>(emptyList()) }
@@ -139,6 +150,9 @@ fun EditScreen(
         trial = trial,
         cancelUrl = cancelUrl.trim().ifBlank { null },
         priceHistory = existing?.priceHistory ?: emptyList(),
+        category = category,
+        paymentMethod = payment.trim().ifBlank { null },
+        shareCount = shareCount,
     )
 
     val fieldColors = OutlinedTextFieldDefaults.colors(
@@ -272,6 +286,87 @@ fun EditScreen(
                     "Bir sonraki ödeme: ${preview.nextPayment().format(DateTimeFormatter.ofPattern("d MMMM", TR))} · ${preview.scheduleText()}",
                     color = InkSoft, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)
                 )
+            }
+
+            SectionTitle("KATEGORİ")
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CATEGORIES.forEach { c ->
+                    val sel = (category ?: "Diğer") == c
+                    Text(
+                        c, color = if (sel) Bg else Ink, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(50))
+                            .background(if (sel) Accent2 else Color.White.copy(alpha = 0.10f))
+                            .clickable { category = if (c == "Diğer") null else c }
+                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                    )
+                }
+            }
+
+            SectionTitle("ÖDEME KARTI / HESAP")
+            OutlinedTextField(
+                value = payment,
+                onValueChange = { payment = it },
+                label = { Text("Etiket (ör. Bonus ...1234)") },
+                singleLine = true,
+                colors = fieldColors,
+                shape = RoundedCornerShape(18.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (knownPayments.isNotEmpty()) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    knownPayments.forEach { k ->
+                        Text(
+                            k, color = Ink, fontSize = 12.sp,
+                            modifier = Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f))
+                                .clickable { payment = k }.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            SectionTitle("PAYLAŞIM")
+            GlassCard(Modifier.fillMaxWidth(), corner = 18.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (shareCount == 1) "Sadece sen" else "$shareCount kişi paylaşıyor", color = Ink, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            if (shareCount == 1) "Aile/arkadaşlarla bölüşüyorsan kişi sayısını artır."
+                            else "Senin payın ${Money.format(preview.myAmount, currency)} · ödeme günü diğerlerinden ${Money.format(preview.othersOwe, currency)} alırsın",
+                            color = InkSoft, fontSize = 12.sp
+                        )
+                    }
+                    Text(
+                        "−", color = Ink, fontSize = 22.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { if (shareCount > 1) shareCount-- }.padding(horizontal = 14.dp, vertical = 4.dp)
+                    )
+                    Text("$shareCount", color = Ink, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                    Text(
+                        "+", color = Ink, fontSize = 22.sp,
+                        modifier = Modifier.clip(RoundedCornerShape(50)).clickable { if (shareCount < 20) shareCount++ }.padding(horizontal = 14.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            if (existing != null) {
+                val year = LocalDate.now().withDayOfYear(1)
+                val (thisYear, nYear) = existing.paidBetween(year)
+                val (allTime, nAll) = existing.paidBetween(existing.startDate)
+                SectionTitle("ÖDEME GEÇMİŞİ")
+                GlassCard(Modifier.fillMaxWidth(), corner = 18.dp) {
+                    Text("${LocalDate.now().year}: ${Money.format(thisYear, existing.currency)} · $nYear ödeme", color = Ink, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "Kayıttaki ilk ödemeden beri: ${Money.format(allTime, existing.currency)} · $nAll ödeme",
+                        color = InkSoft, fontSize = 12.sp, modifier = Modifier.padding(top = 2.dp)
+                    )
+                    val idle = Usage.idleDays(ctx, existing)
+                    if (idle != null) {
+                        Text(
+                            "Uygulama: ${Usage.idleText(idle)}",
+                            color = if (idle >= Session.UNUSED_DAYS) Color(0xFFFFD166) else InkSoft,
+                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp)
+                        )
+                    }
+                }
             }
 
             SectionTitle("İPTAL / YÖNETİM SAYFASI")
