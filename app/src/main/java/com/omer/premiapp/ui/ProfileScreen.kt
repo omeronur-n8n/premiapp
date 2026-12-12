@@ -117,6 +117,8 @@ fun ProfileScreen(
 
             BudgetCard(total.monthly)
 
+            LockCard()
+
             if (remindersOn) NotificationHealthCard(subs)
 
             if (profile.isGuest) {
@@ -265,5 +267,36 @@ private fun BudgetCard(currentMonthly: Double) {
             ),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
         )
+    }
+}
+
+@Composable
+private fun LockCard() {
+    val ctx = LocalContext.current
+    var on by remember { mutableStateOf(com.omer.premiapp.AppLock.enabled(ctx)) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Uygulama kilidi", color = Ink, fontWeight = FontWeight.SemiBold)
+                Text("Açarken parmak izi, yüz ya da ekran kilidi ister. 30 sn arka planda kalınca yeniden kilitlenir.", color = InkSoft, fontSize = 12.sp)
+            }
+            Switch(
+                checked = on,
+                onCheckedChange = { v ->
+                    val act = ctx as? androidx.fragment.app.FragmentActivity ?: return@Switch
+                    if (v && !com.omer.premiapp.AppLock.available(ctx)) {
+                        msg = "Telefonda parmak izi ya da ekran kilidi tanımlı değil."
+                        return@Switch
+                    }
+                    // Açarken ve kapatırken kimlik doğrulansın
+                    com.omer.premiapp.AppLock.prompt(act, onSuccess = {
+                        com.omer.premiapp.AppLock.setEnabled(ctx, v); on = v; msg = null
+                    }, onFail = { msg = it })
+                },
+                colors = SwitchDefaults.colors(checkedTrackColor = Accent1, checkedThumbColor = Ink)
+            )
+        }
+        msg?.let { Text(it, color = Danger, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp)) }
     }
 }

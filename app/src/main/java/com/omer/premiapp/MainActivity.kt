@@ -4,6 +4,13 @@ import android.Manifest
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.fragment.app.FragmentActivity
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -34,11 +41,43 @@ sealed interface Screen {
     data class Insights(val tab: com.omer.premiapp.ui.InsightTab) : Screen
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
+    /** Kilit ekranı gösteriliyor mu. */
+    private val locked = mutableStateOf(false)
+    private var stoppedAt = 0L
+    private var authenticating = false
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { PremiTheme { App(this) } }
+        locked.value = AppLock.enabled(this)
+        setContent {
+            PremiTheme {
+                if (locked.value) LockScreen(onUnlock = ::unlock) else App(this)
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        if (AppLock.enabled(this) && !authenticating && stoppedAt > 0 &&
+            System.currentTimeMillis() - stoppedAt > AppLock.RELOCK_AFTER_MS
+        ) locked.value = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (!authenticating) stoppedAt = System.currentTimeMillis()
+    }
+
+    fun unlock() {
+        if (authenticating) return
+        authenticating = true
+        AppLock.prompt(
+            this,
+            onSuccess = { authenticating = false; stoppedAt = 0; locked.value = false },
+            onFail = { authenticating = false }
+        )
     }
 }
 
@@ -156,5 +195,28 @@ private fun App(activity: ComponentActivity) {
             },
             onBack = { screen = Screen.Home }
         )
+    }
+}
+
+@Composable
+private fun LockScreen(onUnlock: () -> Unit) {
+    LaunchedEffect(Unit) { onUnlock() }
+    com.omer.premiapp.ui.GradientBackground(com.omer.premiapp.ui.Accent1, com.omer.premiapp.ui.Accent2) {
+        androidx.compose.foundation.layout.Column(
+            androidx.compose.ui.Modifier.fillMaxSize().padding(32.dp),
+            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+            verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center
+        ) {
+            androidx.compose.foundation.Image(
+                androidx.compose.ui.res.painterResource(R.drawable.ic_logo), null,
+                modifier = androidx.compose.ui.Modifier.size(84.dp)
+            )
+            androidx.compose.material3.Text(
+                "PremiApp kilitli", color = com.omer.premiapp.ui.Ink, fontSize = 22.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                modifier = androidx.compose.ui.Modifier.padding(top = 18.dp, bottom = 24.dp)
+            )
+            com.omer.premiapp.ui.GradientButton("Kilidi aç", androidx.compose.ui.Modifier.fillMaxWidth(), onClick = onUnlock)
+        }
     }
 }
